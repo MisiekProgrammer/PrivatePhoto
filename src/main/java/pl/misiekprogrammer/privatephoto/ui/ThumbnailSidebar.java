@@ -1,6 +1,8 @@
 package pl.misiekprogrammer.privatephoto.ui;
 
+import javafx.application.Platform;
 import javafx.collections.ListChangeListener;
+import javafx.geometry.Bounds;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -12,10 +14,14 @@ import javafx.scene.paint.Color;
 import pl.misiekprogrammer.privatephoto.model.EditorState;
 import pl.misiekprogrammer.privatephoto.model.PhotoItem;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class ThumbnailSidebar extends ScrollPane {
 
     private final VBox container;
     private final EditorState state;
+    private final Map<PhotoItem, VBox> cardMap = new HashMap<>();
     private VBox currentlySelectedCard;
 
     public ThumbnailSidebar(EditorState state) {
@@ -41,25 +47,31 @@ public class ThumbnailSidebar extends ScrollPane {
     }
 
     private void bindState() {
+        // 1. Reakcja na załadowanie nowego folderu
         state.getPhotoList().addListener((ListChangeListener<PhotoItem>) change -> {
             rebuildThumbnails();
+        });
+
+        // 2. Reakcja na zmianę aktywnego zdjęcia (zarówno myszą, jak i klawiaturą)
+        state.selectedPhotoProperty().addListener((obs, oldPhoto, newPhoto) -> {
+            updateSelectionVisuals(newPhoto);
         });
     }
 
     private void rebuildThumbnails() {
         container.getChildren().clear();
+        cardMap.clear();
         currentlySelectedCard = null;
         setVvalue(0);
 
         for (PhotoItem item : state.getPhotoList()) {
             VBox card = createThumbnailCard(item);
+            cardMap.put(item, card);
             container.getChildren().add(card);
         }
 
         if (!state.getPhotoList().isEmpty()) {
-            PhotoItem firstItem = state.getPhotoList().get(0);
-            state.setSelectedPhoto(firstItem);
-            highlightCard((VBox) container.getChildren().get(0));
+            state.setSelectedPhoto(state.getPhotoList().get(0));
         } else {
             state.setSelectedPhoto(null);
         }
@@ -83,20 +95,46 @@ public class ThumbnailSidebar extends ScrollPane {
         card.setCursor(Cursor.HAND);
         card.setStyle(getDefaultCardStyle());
 
-        card.setOnMouseClicked(event -> {
-            state.setSelectedPhoto(item);
-            highlightCard(card);
-        });
+        // Kliknięcie zmienia tylko stan w EditorState; reszta zadzieje się w listenerze
+        card.setOnMouseClicked(event -> state.setSelectedPhoto(item));
 
         return card;
     }
 
-    private void highlightCard(VBox card) {
+    private void updateSelectionVisuals(PhotoItem selectedItem) {
         if (currentlySelectedCard != null) {
             currentlySelectedCard.setStyle(getDefaultCardStyle());
+            currentlySelectedCard = null;
         }
-        currentlySelectedCard = card;
-        currentlySelectedCard.setStyle(getSelectedCardStyle());
+
+        if (selectedItem != null && cardMap.containsKey(selectedItem)) {
+            VBox targetCard = cardMap.get(selectedItem);
+            targetCard.setStyle(getSelectedCardStyle());
+            currentlySelectedCard = targetCard;
+
+            // Przewiń ScrollPane, aby aktywna miniatura była zawsze widoczna
+            Platform.runLater(() -> ensureCardIsVisible(targetCard));
+        }
+    }
+
+    private void ensureCardIsVisible(VBox card) {
+        Bounds viewportBounds = getViewportBounds();
+        Bounds cardBounds = card.getBoundsInParent();
+
+        double contentHeight = container.getBoundsInLocal().getHeight();
+        double viewportHeight = viewportBounds.getHeight();
+
+        if (contentHeight <= viewportHeight) return;
+
+        double currentScrollY = getVvalue() * (contentHeight - viewportHeight);
+        double cardTop = cardBounds.getMinY();
+        double cardBottom = cardBounds.getMaxY();
+
+        if (cardTop < currentScrollY) {
+            setVvalue(cardTop / (contentHeight - viewportHeight));
+        } else if (cardBottom > currentScrollY + viewportHeight) {
+            setVvalue((cardBottom - viewportHeight) / (contentHeight - viewportHeight));
+        }
     }
 
     private String getDefaultCardStyle() {

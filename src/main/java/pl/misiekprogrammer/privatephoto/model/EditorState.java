@@ -13,15 +13,14 @@ public class EditorState {
     private final ObjectProperty<File> selectedDirectory = new SimpleObjectProperty<>();
     private final ObjectProperty<PrintAspectRatio> selectedAspectRatio = new SimpleObjectProperty<>(PrintAspectRatio.NONE);
 
-    // Nowe pola dla zadania #3
     private final ObservableList<PhotoItem> photoList = FXCollections.observableArrayList();
     private final ObjectProperty<PhotoItem> selectedPhoto = new SimpleObjectProperty<>();
 
     public EditorState() {
-        // Gdy zmieni się wybrane zdjęcie (PhotoItem), automatycznie załaduj pełny obraz do podglądu w tle
         selectedPhoto.addListener((obs, oldPhoto, newPhoto) -> {
             if (newPhoto != null) {
-                Image fullSizeImage = new Image(newPhoto.getFile().toURI().toString(), true);
+                // backgroundLoading = false gwarantuje natychmiastowe wyświetlenie po kliknięciu/naciśnięciu strzałki
+                Image fullSizeImage = new Image(newPhoto.getFile().toURI().toString(), false);
                 setCurrentImage(fullSizeImage);
             } else {
                 setCurrentImage(null);
@@ -29,6 +28,24 @@ public class EditorState {
         });
     }
 
+    // --- Nowe metody nawigacji dla zadania #4 ---
+    public void selectNextPhoto() {
+        if (photoList.isEmpty()) return;
+        int currentIndex = photoList.indexOf(getSelectedPhoto());
+        if (currentIndex < photoList.size() - 1) {
+            setSelectedPhoto(photoList.get(currentIndex + 1));
+        }
+    }
+
+    public void selectPreviousPhoto() {
+        if (photoList.isEmpty()) return;
+        int currentIndex = photoList.indexOf(getSelectedPhoto());
+        if (currentIndex > 0) {
+            setSelectedPhoto(photoList.get(currentIndex - 1));
+        }
+    }
+
+    // --- Pozostałe gettery i settery bez zmian ---
     public ObjectProperty<Image> currentImageProperty() { return currentImage; }
     public Image getCurrentImage() { return currentImage.get(); }
     public void setCurrentImage(Image image) { currentImage.set(image); }
