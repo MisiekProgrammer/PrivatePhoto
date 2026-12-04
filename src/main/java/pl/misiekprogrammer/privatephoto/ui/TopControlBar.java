@@ -1,5 +1,7 @@
 package pl.misiekprogrammer.privatephoto.ui;
 
+import javafx.beans.binding.Bindings;
+import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -12,9 +14,12 @@ import javafx.scene.layout.Region;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 import pl.misiekprogrammer.privatephoto.model.EditorState;
+import pl.misiekprogrammer.privatephoto.model.PhotoItem;
 import pl.misiekprogrammer.privatephoto.model.PrintAspectRatio;
+import pl.misiekprogrammer.privatephoto.service.ImageLoaderService;
 
 import java.io.File;
+import java.util.List;
 
 public class TopControlBar extends HBox {
 
@@ -22,6 +27,7 @@ public class TopControlBar extends HBox {
     private final Button openFolderButton;
     private final ComboBox<PrintAspectRatio> aspectRatioComboBox;
     private final Button startExportButton;
+    private final ImageLoaderService imageLoaderService = new ImageLoaderService();
 
     public TopControlBar(EditorState state) {
         this.state = state;
@@ -51,7 +57,7 @@ public class TopControlBar extends HBox {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        startExportButton.setDisable(true);
+        startExportButton.disableProperty().bind(Bindings.isEmpty(state.getPhotoList()));
         startExportButton.setStyle("-fx-base: #2d6a4f; -fx-text-fill: white; -fx-font-weight: bold;");
 
         getChildren().addAll(
@@ -78,7 +84,7 @@ public class TopControlBar extends HBox {
 
             if (selectedDir != null) {
                 state.setSelectedDirectory(selectedDir);
-                System.out.println("Wybrano folder: " + selectedDir.getAbsolutePath());
+                loadDirectoryInBackground(selectedDir);
             }
         });
 
@@ -96,6 +102,23 @@ public class TopControlBar extends HBox {
 
     public void setExportEnabled(boolean enabled) {
         startExportButton.setDisable(!enabled);
+    }
+
+    private void loadDirectoryInBackground(File directory) {
+        Task<List<PhotoItem>> loadTask = imageLoaderService.createLoadTask(directory);
+
+        loadTask.setOnSucceeded(workerStateEvent -> {
+            List<PhotoItem> items = loadTask.getValue();
+            state.getPhotoList().setAll(items);
+        });
+
+        loadTask.setOnFailed(workerStateEvent -> {
+            System.err.println("Błąd podczas skanowania folderu: " + loadTask.getException().getMessage());
+        });
+
+        Thread backgroundThread = new Thread(loadTask);
+        backgroundThread.setDaemon(true);
+        backgroundThread.start();
     }
 }
 
